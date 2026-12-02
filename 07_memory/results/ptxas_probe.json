@@ -1,0 +1,73 @@
+{
+  "ok": true,
+  "returncode": 0,
+  "nvcc": "/usr/bin/nvcc",
+  "stats": {
+    "transpose_pad_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 12
+    },
+    "transpose_shared_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 12
+    },
+    "transpose_naive_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 8
+    },
+    "chase_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 22
+    },
+    "const_global_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 8
+    },
+    "const_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 8
+    },
+    "local_kernel": {
+      "stack_frame_bytes": 1024,
+      "spill_stores": 0,
+      "registers": 16
+    },
+    "reg_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 72
+    },
+    "bank_pad_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 29
+    },
+    "bank_conflict_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 29
+    },
+    "ldg_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 8
+    },
+    "read_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 27
+    },
+    "copy_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 18
+    }
+  },
+  "log_tail": "ptxas info    : Used 16 registers, 372 bytes cmem[0]\nptxas info    : Compiling entry function '_Z10reg_kernelPKfPfi' for 'sm_75'\nptxas info    : Function properties for _Z10reg_kernelPKfPfi\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 72 registers, 372 bytes cmem[0]\nptxas info    : Compiling entry function '_Z15bank_pad_kernelPfi' for 'sm_75'\nptxas info    : Function properties for _Z15bank_pad_kernelPfi\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 29 registers, 4224 bytes smem, 364 bytes cmem[0]\nptxas info    : Compiling entry function '_Z20bank_conflict_kernelPfi' for 'sm_75'\nptxas info    : Function properties for _Z20bank_conflict_kernelPfi\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 29 registers, 4096 bytes smem, 364 bytes cmem[0]\nptxas info    : Compiling entry function '_Z10ldg_kernelPKfPfi' for 'sm_75'\nptxas info    : Function properties for _Z10ldg_kernelPKfPfi\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 8 registers, 372 bytes cmem[0]\nptxas info    : Compiling entry function '_Z11read_kernelPKfPfii' for 'sm_75'\nptxas info    : Function properties for _Z11read_kernelPKfPfii\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 27 registers, 376 bytes cmem[0]\nptxas info    : Compiling entry function '_Z11copy_kernelPKfPfii' for 'sm_75'\nptxas info    : Function properties for _Z11copy_kernelPKfPfii\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 18 registers, 376 bytes cmem[0]"
+}

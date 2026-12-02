@@ -27,12 +27,14 @@
 04_cloud_probe/  云上取证的 deviceQuery
 05_sim/          可选：GPGPU-Sim 周期级仿真
 06_simt/         SIMT 执行模型：warp_map.cu（有卡）/ warp_map.py（无卡）
+07_memory/       GPU 内存体系：合并访问、shared、bank conflict、L1/L2、local memory
 ```
 
 ## 文章
 
 - 第一篇《GPU 内部硬件架构与计算单元组成》→ `article.html` + `gpu-arch-diagram.*`
 - 第二篇《GPU SIMT 并行执行模型》→ `article-02-simt.html` + `simt-diagram.*`
+- 第四篇《显存不是一块硬盘：GPU 的五层内存，各自管什么》→ `article-04-memory.html` + `07_memory/figs/*`
 
 ## 快速开始
 
@@ -53,6 +55,10 @@ make occupancy
 
 # 5. SIMT 映射：threadIdx / blockIdx / warp / lane 的关系（纯 CPU）
 make simt
+
+# 6. GPU 内存体系（需要 GPU；Kaggle T4 即可）
+make memory
+make article04
 ```
 
 云上取证部分见 `04_cloud_probe/probe.sh`，建议选最便宜的 T4 实例，

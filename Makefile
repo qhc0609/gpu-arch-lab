@@ -3,7 +3,7 @@ NVCC      ?= nvcc
 NVDISASM  ?= nvdisasm
 PYTHON    ?= python3
 
-.PHONY: help check regs sass mma occupancy simt clean
+.PHONY: help check regs sass mma occupancy simt memory article04 clean
 
 help:
 	@echo "make check      - 检查 nvcc / ptxas / nvdisasm 是否就绪"
@@ -11,6 +11,8 @@ help:
 	@echo "make sass       - 反汇编，看 FFMA 与 HMMA"
 	@echo "make occupancy  - 计算 SM 占用率（纯 CPU）"
 	@echo "make simt       - 观察 threadIdx/blockIdx/warp/lane 映射（纯 CPU）"
+	@echo "make memory     - 跑第 04 篇 GPU 内存体系实验（需要 GPU）"
+	@echo "make article04  - 从 results.json 生成第 04 篇公众号 HTML"
 	@echo "make clean      - 清理产物"
 
 check:
@@ -43,6 +45,14 @@ occupancy:
 # SIMT 映射：threadIdx / blockIdx / warp / lane（纯 CPU，不需要显卡）
 simt:
 	@$(PYTHON) 06_simt/warp_map.py
+
+# 第 04 篇：GPU 内存体系（需要一张 NVIDIA GPU，Kaggle T4 即可）
+memory:
+	@$(PYTHON) 07_memory/run_experiments.py
+
+# 从 results.json 生成公众号 HTML（纯 CPU）
+article04:
+	@$(PYTHON) 07_memory/build_article.py
 
 clean:
 	@rm -f /tmp/mma.cubin
