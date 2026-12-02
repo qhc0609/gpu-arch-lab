@@ -4,7 +4,8 @@
 
 这一组实验只回答一个问题：**同一份数据，放在 GPU 的哪一层、按什么顺序访问，性能差多少。**
 
-平台：Kaggle Notebook，Tesla T4（16GB / 40 SM / L2 4MB / 320 GB/s），CUDA 12.x。
+实测平台：魔搭 DSW，NVIDIA A10（22.3 GB 可用 / 72 SM / L2 6 MB / 600 GB/s），CUDA 13.0 / PyTorch 2.13.0。
+代码不依赖具体卡型，任何 PyTorch+CUDA 环境都能跑；文章里的硬件数字自动取自 `results.json`。
 
 ## 文件
 
@@ -20,11 +21,12 @@ build_article.py     从 results.json 生成 article-04-memory.html
 
 ## 跑法
 
-在 Kaggle Notebook 里：
+在有 GPU 的机器 / Notebook 里：
 
 ```bash
-!nvidia-smi
-!OUT_DIR=/kaggle/working/07_memory python run_experiments.py
+nvidia-smi
+python run_experiments.py
+python build_article.py
 ```
 
 只验证代码能不能编过（没有 GPU 也行）：
@@ -33,12 +35,6 @@ build_article.py     从 results.json 生成 article-04-memory.html
 PROBE_ONLY=1 python run_experiments.py
 ```
 
-或者本地有 T4 的机器：
-
-```bash
-python run_experiments.py
-python build_article.py
-```
 
 ## 实验清单
 
@@ -54,6 +50,7 @@ python build_article.py
 
 ## 口径
 
-- 每个配置 warmup 3 次，跑 10–20 次，报**最快值**；Kaggle 的 GPU 是共享的，单次抖动可能到 1.2–1.8 倍。
+- 每个配置 warmup 2–3 次，跑 10–20 次，报**最快值**；GPU 频率随温度/功耗波动，单次抖动可能到 1.2–1.8 倍。
 - 所有 kernel 的输出都和 PyTorch 参考实现比对过（转置用 `x.t().contiguous()`）。
-- 绝对数字只对 T4 有效；不同架构的 L2、shared/L1 划分、bank 宽度不同，但相对顺序（合并 > shared 复用 > bank padding > 指令）通用。
+- 绝对数字只对实测卡型有效；不同架构的 L2、shared/L1 划分、bank 宽度不同，但相对顺序（合并 > shared 复用 > bank padding > 指令）通用。
+- cache sweep 固定 4096×256 线程 × 32 次读：如果按工作集大小决定 block 数，4 KB 的测出来的只是并行度，不是缓存带宽。

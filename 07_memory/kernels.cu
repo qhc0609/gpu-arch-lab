@@ -45,26 +45,32 @@ void copy_run(torch::Tensor x, torch::Tensor y, int stride) {
 #endif
 
 // Read-only streaming kernel, used for the cache-hierarchy sweep.
+// A fixed, large grid is essential: if the grid is sized from `n`, a 4 KB
+// buffer only launches 4 blocks and the number measures launch/occupancy, not
+// cache bandwidth. Here every thread does `iters` loads with a grid-wide
+// stride; for a working set smaller than the grid the index wraps, so every
+// SM re-reads the same few lines out of its own L1. `n` must be a power of two.
 __global__ void read_kernel(const float* __restrict__ x,
                             float* __restrict__ out,
-                            int n, int repeat) {
+                            int mask, int iters) {
   int tid = blockIdx.x * blockDim.x + threadIdx.x;
-  int stride = blockDim.x * gridDim.x;
+  int step = gridDim.x * blockDim.x;
+  int i = tid & mask;
   float s = 0.0f;
-  for (int r = 0; r < repeat; ++r) {
-    for (int i = tid; i < n; i += stride) s += x[i];
+  for (int k = 0; k < iters; ++k) {
+    s += x[i];
+    i = (i + step) & mask;
   }
   if (tid < 1024) out[tid] = s;
 }
 
 #if HOST_WRAPPERS
-void read_run(torch::Tensor x, torch::Tensor out, int repeat) {
+void read_run(torch::Tensor x, torch::Tensor out, int iters) {
   int n = (int)x.numel();
-  int threads = 256;
-  int blocks = (n + threads - 1) / threads;
-  if (blocks > 4096) blocks = 4096;
-  if (blocks < 1) blocks = 1;
-  read_kernel<<<blocks, threads>>>(x.data_ptr<float>(), out.data_ptr<float>(), n, repeat);
+  TORCH_CHECK(n > 0 && (n & (n - 1)) == 0, "read_run: n must be a power of two");
+  const int threads = 256;
+  const int blocks = 4096;         // 1,048,576 threads, enough to fill any SM
+  read_kernel<<<blocks, threads>>>(x.data_ptr<float>(), out.data_ptr<float>(), n - 1, iters);
   CHECK_CUDA();
 }
 #endif

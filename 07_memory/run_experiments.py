@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-run_experiments.py —— 在 Kaggle Notebook（Tesla T4）上跑完第 04 篇的全部实验。
+run_experiments.py —— 在任意 PyTorch+CUDA 机器上跑完第 04 篇的全部实验（实测平台：魔搭 DSW · NVIDIA A10）。
 
 产出：
   results/results.json     正文所有数字的唯一来源
@@ -36,7 +36,7 @@ CUDA_SRC = (ROOT / "kernels.cu").read_text(encoding="utf-8")
 CPP_DECLS = r"""
 #include <torch/extension.h>
 void copy_run(torch::Tensor x, torch::Tensor y, int stride);
-void read_run(torch::Tensor x, torch::Tensor out, int repeat);
+void read_run(torch::Tensor x, torch::Tensor out, int iters);
 void ldg_run(torch::Tensor x, torch::Tensor y);
 void bank_run(torch::Tensor out, int iters, bool padded);
 void reg_run(torch::Tensor x, torch::Tensor out);
@@ -69,10 +69,21 @@ def gbps(nbytes, ms):
     return nbytes / (ms * 1e6)
 
 
+PEAK_GBPS = {
+    "Tesla T4": 320,
+    "NVIDIA A10": 600,
+    "NVIDIA A100-SXM4-40GB": 1555,
+    "NVIDIA A100-PCIE-40GB": 1410,
+    "NVIDIA L4": 300,
+    "NVIDIA H100 80GB HBM3": 3350,
+}
+
+
 def device_info():
     p = torch.cuda.get_device_properties(0)
     info = {
         "name": p.name,
+        "peak_gbps": PEAK_GBPS.get(p.name, 0),
         "sms": p.multi_processor_count,
         "cc": f"{p.major}.{p.minor}",
         "global_mem_gb": round(p.total_memory / 1024**3, 2),
@@ -224,20 +235,21 @@ def exp_coalesce(mod, info):
 def exp_cache(mod, info):
     sizes = [4 << 10, 32 << 10, 128 << 10, 512 << 10, 2 << 20, 8 << 20, 32 << 20, 128 << 20]
     out = torch.zeros(1024, device="cuda", dtype=torch.float32)
+    blocks, threads, iters = 4096, 256, 32
+    moved = blocks * threads * iters * 4          # 128 MiB for every point
     rows = []
     for nbytes in sizes:
         n = nbytes // 4
         x = torch.randn(n, device="cuda", dtype=torch.float32)
-        repeat = max(1, min(65536, (128 << 20) // nbytes))
-        ms, med = bench(lambda r=repeat: mod.read_run(x, out, r), warmup=2, iters=10)
+        ms, med = bench(lambda: mod.read_run(x, out, iters), warmup=2, iters=10)
         rows.append({
             "bytes": nbytes,
             "kb": nbytes // 1024,
-            "repeat": repeat,
+            "iters": iters,
             "ms": round(ms, 4),
-            "gbps": round(gbps(nbytes * repeat, ms), 1),
+            "gbps": round(gbps(moved, ms), 1),
         })
-        print(f"cache {nbytes//1024:6d} KB  repeat={repeat:5d}  {ms:.3f} ms  {rows[-1]['gbps']:.1f} GB/s")
+        print(f"cache {nbytes//1024:6d} KB  iters={iters}  {ms:.3f} ms  {rows[-1]['gbps']:.1f} GB/s")
         del x
         torch.cuda.empty_cache()
     return rows
@@ -356,6 +368,11 @@ def make_figs(res):
     import matplotlib.pyplot as plt
     from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 
+    dev = res.get("device") or {}
+    peak = dev.get("peak_gbps", 320)
+    l2_kb = dev.get("l2_mb", 4) * 1024
+    name = dev.get("name", "GPU")
+
     plt.rcParams.update({
         "font.size": 11,
         "axes.titlesize": 12,
@@ -371,10 +388,14 @@ def make_figs(res):
     ax.axis("off")
 
     boxes = [
-        (0.4, 4.55, 2.0, 0.95, "Registers", "256 KB/SM · ~1 cycle", "#dbeafe"),
-        (0.4, 3.15, 2.0, 0.95, "Shared / L1", "64 KB/SM · ~20-30 cycles", "#dcfce7"),
-        (0.4, 1.75, 2.0, 0.95, "L2 cache", "4 MB · ~200 cycles", "#fef3c7"),
-        (0.4, 0.35, 2.0, 0.95, "Global / DRAM", "16 GB · 320 GB/s · ~300-500 cycles", "#fee2e2"),
+        (0.4, 4.55, 2.0, 0.95, "Registers",
+         f'{dev.get("regs_per_sm", 65536) // 1024} KB/SM · ~1 cycle', "#dbeafe"),
+        (0.4, 3.15, 2.0, 0.95, "Shared / L1",
+         f'{dev.get("shared_per_sm_kb", 64):.0f} KB/SM · ~20-30 cycles', "#dcfce7"),
+        (0.4, 1.75, 2.0, 0.95, "L2 cache",
+         f'{dev.get("l2_mb", 4):.0f} MB · ~200 cycles', "#fef3c7"),
+        (0.4, 0.35, 2.0, 0.95, "Global / DRAM",
+         f'{dev.get("global_mem_gb", 16):.0f} GB · {peak} GB/s · ~300-500 cycles', "#fee2e2"),
     ]
     for x, y, w, h, title, sub, color in boxes:
         ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.08",
@@ -394,14 +415,14 @@ def make_figs(res):
     ax.add_patch(FancyBboxPatch((3.1, 1.95), 2.3, 1.15, boxstyle="round,pad=0.02,rounding_size=0.08",
                                 linewidth=1.2, edgecolor="#334155", facecolor="#f1f5f9"))
     ax.text(4.25, 2.70, "Texture / read-only", ha="center", va="center", fontsize=11, fontweight="bold")
-    ax.text(4.25, 2.35, "unified with L1 on T4", ha="center", va="center", fontsize=8.5, color="#334155")
+    ax.text(4.25, 2.35, "read-only path via L1", ha="center", va="center", fontsize=8.5, color="#334155")
 
     ax.add_patch(FancyBboxPatch((6.2, 2.2), 3.3, 2.2, boxstyle="round,pad=0.02,rounding_size=0.08",
                                 linewidth=1.2, edgecolor="#334155", facecolor="#eef2ff"))
     ax.text(7.85, 4.05, "One SM", ha="center", va="center", fontsize=12, fontweight="bold")
-    ax.text(7.85, 3.60, "SMEM + L1 are the same\nphysical SRAM on T4", ha="center", va="center", fontsize=8.5)
+    ax.text(7.85, 3.60, "SMEM + L1 are the same\nphysical SRAM on this GPU", ha="center", va="center", fontsize=8.5)
     ax.text(7.85, 2.85, "Registers are per-thread;\nshared memory is per-block", ha="center", va="center", fontsize=8.5)
-    ax.text(0.4, 5.85, "GPU memory hierarchy (Tesla T4)", fontsize=14, fontweight="bold")
+    ax.text(0.4, 5.85, f"GPU memory hierarchy ({name})", fontsize=14, fontweight="bold")
     fig.savefig(FIGS / "fig04_hierarchy.png", facecolor="white")
     plt.close(fig)
 
@@ -446,9 +467,10 @@ def make_figs(res):
     ax.set_title("Bandwidth vs working set")
     ax.grid(alpha=0.25)
     ax.axvspan(4, 64, color="#bbf7d0", alpha=0.35)
-    ax.axvspan(64, 4096, color="#fde68a", alpha=0.35)
+    ax.axvspan(64, l2_kb, color="#fde68a", alpha=0.35)
     ax.text(16, max(bw) * 0.92, "L1", ha="center", fontsize=9, color="#166534")
-    ax.text(512, max(bw) * 0.92, "L2", ha="center", fontsize=9, color="#92400e")
+    ax.text(max(128, l2_kb // 4), max(bw) * 0.92, f"L2 ({dev.get('l2_mb', 4):.0f} MB)",
+            ha="center", fontsize=9, color="#92400e")
 
     ax = axes[1]
     lat = res["latency"]

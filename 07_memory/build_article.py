@@ -39,6 +39,18 @@ constldg = r.get("const_ldg") if isinstance(r.get("const_ldg"), dict) else {}
 ptxas = r.get("ptxas", {})
 dev = r.get("device", {})
 
+# Everything hardware-specific comes from results.json, never from a hardcoded T4.
+gname = dev.get("name", "GPU")
+gmem = dev.get("global_mem_gb", 0)
+gsms = dev.get("sms", 0)
+gl2 = dev.get("l2_mb", 0)
+gsmem = dev.get("shared_per_sm_kb", 0)
+gregs = dev.get("regs_per_sm", 0)
+gpeak = dev.get("peak_gbps", 0)
+garch = ("Ampere" if "A10" in gname else
+         "Turing" if "T4" in gname else
+         "Hopper" if "H100" in gname else "这一代架构")
+
 reg_stats = ptxas.get("reg_kernel", {}) if isinstance(ptxas, dict) else {}
 local_stats = ptxas.get("local_kernel", {}) if isinstance(ptxas, dict) else {}
 
@@ -47,7 +59,7 @@ coal2 = coal.get(2, {})
 coal4 = coal.get(4, {})
 coal32 = coal.get(32, {})
 coal_ratio = (coal1.get("effective_gbps", 0) / coal32.get("effective_gbps", 1)) if coal32 else 0
-coal_pct = (coal1.get("effective_gbps", 0) / 320.0 * 100) if coal1 else 0
+coal_pct = (coal1.get("effective_gbps", 0) / gpeak * 100) if (coal1 and gpeak) else 0
 
 l1 = cache.get(32, {})
 l2 = cache.get(512, {})
@@ -88,7 +100,7 @@ HEAD = f"""<!DOCTYPE html>
 <section style="margin:0 0 26px; padding:28px 24px; background:#1e3a8a; border-radius:14px">
 <p style="margin:0 0 12px; font-size:13px; line-height:1.6; letter-spacing:2px; color:#bfdbfe">GPU 硬件认知 · 第 04 篇</p>
 <p style="margin:0 0 14px; font-size:25px; line-height:1.45; font-weight:700; color:#ffffff">显存不是一块硬盘<br>GPU 的五层内存，各自管什么</p>
-<p style="margin:0; font-size:14px; line-height:1.75; color:#dbeafe">Tesla T4 实测：合并访问 · Shared Memory · Bank Conflict · 寄存器溢出 · L1/L2 · 转置</p>
+<p style="margin:0; font-size:14px; line-height:1.75; color:#dbeafe">{gname} 实测：合并访问 · Shared Memory · Bank Conflict · 寄存器溢出 · L1/L2 · 转置</p>
 </section>
 """
 
@@ -138,18 +150,18 @@ body = []
 body.append(HEAD)
 
 body.append(f'''<p style="{ORANGE}">同一张 4096×4096 的矩阵转置，最朴素的写法 <strong>{n(tr_naive.get("ms"),2)} 毫秒</strong>；把数据先搬进 shared memory，<strong>{n(tr_shared.get("ms"),2)} 毫秒</strong>；只给 shared memory 加一列 padding，<strong>{n(tr_pad.get("ms"),2)} 毫秒</strong>。<strong>{n(tr_s2,1)} 倍</strong>。</p>''')
-body.append(f'''<p style="{ORANGE}">这不是"显存更快"或"代码更玄"的问题，是数据走错了路：该合并的没合并，该进 shared 的没进，该留在寄存器的被赶到了 local memory。这篇把 GPU 的内存层次一层层拆开，每一层都配一个能在 Kaggle 上复现的实验。</p>''')
+body.append(f'''<p style="{ORANGE}">这不是"显存更快"或"代码更玄"的问题，是数据走错了路：该合并的没合并，该进 shared 的没进，该留在寄存器的被赶到了 local memory。这篇把 GPU 的内存层次一层层拆开，每一层都配一个用 PyTorch + CUDA 就能复现的实验。</p>''')
 
 body.append(h2("01", "为什么 GPU 需要独立的内存体系？"))
 body.append(lead('CPU 怕“等太久”，GPU 怕“吃不饱”。目标不同，内存体系就长得不一样。'))
 body.append(p('CPU 上大部分时间花在少数几个线程的延迟上：分支预测、乱序执行、大容量 cache，都是为了让一条指令尽快拿到数据。GPU 反过来，它同时挂着几万个线程，单个线程慢一点没关系，只要同一时刻有足够多的线程在干活，把延迟盖住就行。'))
 body.append(p('所以 GPU 的内存不是“一层 cache 打天下”，而是分层的：寄存器在 SM 里，shared memory 和 L1 在 SM 里，L2 在整个芯片里，显存（global memory）在外面。越靠近 SM 越快、越小、越贵；越往外越慢、越大、越便宜。'))
-body.append(f'''<p style="{P}">这张 T4 的账本：<strong>{dev["sms"]} 个 SM、{dev["global_mem_gb"]} GB 显存、L2 {n(dev["l2_mb"],1)} MB、每 SM {n(dev["shared_per_sm_kb"],0)} KB shared/L1、每 SM {dev["regs_per_sm"]//1024} K 个 32-bit 寄存器</strong>。显存带宽标称 320 GB/s，单次访问延迟几百个周期；寄存器访问只要 1 个周期。两者差了三个数量级。</p>''')
+body.append(f'''<p style="{P}">这张 {gname} 的账本：<strong>{gsms} 个 SM、{gmem} GB 显存、L2 {n(gl2,1)} MB、每 SM {n(gsmem,0)} KB shared/L1、每 SM {gregs//1024} K 个 32-bit 寄存器</strong>。显存带宽标称 {gpeak} GB/s，单次访问延迟几百个周期；寄存器访问只要 1 个周期。两者差了三个数量级。</p>''')
 body.append(green('GPU 的内存体系不是“缓存越大越好”，而是“让大多数访问落在离 SM 最近的那一层”。下面每一节，都是这句话的一个具体侧面。'))
 
 body.append(h2("02", "GPU Global Memory"))
 body.append(lead('显存是仓库：容量最大，跑一趟最慢。优化它的第一件事，不是换更快的显存，是让一个 warp 的 32 个人一次搬一整箱。'))
-body.append(p('Global memory 就是平时说的“显存”，所有线程都能访问，T4 上是 16GB GDDR6，标称带宽 320 GB/s。它的容量足够放整个模型，但延迟高：一次访问要几百个周期，而且必须经过 L2。'))
+body.append(p(f'Global memory 就是平时说的“显存”，所有线程都能访问，本次实测的 {gname} 上是 {gmem} GB，标称带宽 {gpeak} GB/s。它的容量足够放整个模型，但延迟高：一次访问要几百个周期，而且必须经过 L2。'))
 body.append(p('GPU 访问显存的最小单位不是 4 字节，而是 32 字节的 sector（一次抓取 32B）。一个 warp 有 32 个线程，如果它们访问的地址是连续的 128 字节，硬件只需要抓 4 个 sector，32 个线程的数据一次到位；如果地址东一个西一个，每个线程都要单独抓 sector，抓回来的大部分字节还用不上。'))
 body.append(p('实验很直接：把 128MB 的数组复制一遍，只改读取端的步长。步长 1 是连续读，步长 32 是每隔 32 个 float 读一个。写端始终连续。'))
 rows = []
@@ -158,13 +170,13 @@ for s in [1, 2, 4, 8, 16, 32]:
     rows.append([f"stride={s}", n(x.get("ms"), 3), n(x.get("effective_gbps"), 1), f'{x.get("read_amplification", "—")}×'])
 body.append(table(["读取步长", "耗时（ms）", "有效带宽（GB/s）", "读放大"], rows))
 body.append(img(f"{FIG}/fig04_coalesce_bank.png", "图 1｜左：不同步长的有效带宽；右：shared memory 的 bank conflict", "图 1｜左：不同步长的有效带宽；右：shared memory 的 bank conflict"))
-body.append(f'''<p style="{P}">步长 1 跑到 <strong>{n(coal1.get("effective_gbps"),1)} GB/s</strong>，是标称 320 GB/s 的 <strong>{n(coal_pct,0)}%</strong>，这个数字对 T4 是正常的（复制要读一遍写一遍，实际有效带宽通常只有标称的七到九成）。步长 32 掉到 <strong>{n(coal32.get("effective_gbps"),1)} GB/s</strong>，只有连续读的 <strong>1/{n(coal_ratio,0)}</strong>。</p>''')
+body.append(f'''<p style="{P}">步长 1 跑到 <strong>{n(coal1.get("effective_gbps"),1)} GB/s</strong>，是标称 {gpeak} GB/s 的 <strong>{n(coal_pct,0)}%</strong>，这个数字对 {gname} 是正常的（复制要读一遍写一遍，实际有效带宽通常只有标称的七到九成）。步长 32 掉到 <strong>{n(coal32.get("effective_gbps"),1)} GB/s</strong>，只有连续读的 <strong>1/{n(coal_ratio,0)}</strong>。</p>''')
 body.append(p('原因不是显存变慢了，是每次抓回来的 32B sector 里只有 4B 有用，其余 28B 白搬。步长每加一倍，白搬的比例就加一倍，有效带宽就掉一半——表里 1、2、4、8、16、32 的下降，基本就是这条直线。'))
 body.append(green('Global memory 优化的第一原则是“让 warp 的地址连续”。这一条不花钱，只改循环顺序和线程映射，收益却比换一张更贵的卡还大。'))
 
 body.append(h2("03", "GPU Shared Memory"))
-body.append(lead('Shared memory 是 block 内的一块公共白板：写上去全 block 都能看，速度接近寄存器，但只有 64KB，而且得自己管。'))
-body.append(p('每个 block 启动时，可以申请一块 shared memory。它的作用域是这个 block 的所有线程，生命周期也是这个 block：block 结束，内容就没了。T4 每个 SM 有 64KB 的片上 SRAM，shared memory 和 L1 共用这块物理内存——shared 分得多，L1 就少，这是零和的。'))
+body.append(lead(f'Shared memory 是 block 内的一块公共白板：写上去全 block 都能看，速度接近寄存器，但只有 {n(gsmem,0)} KB 量级，而且得自己管。'))
+body.append(p(f'每个 block 启动时，可以申请一块 shared memory。它的作用域是这个 block 的所有线程，生命周期也是这个 block：block 结束，内容就没了。{gname} 每个 SM 有 {n(gsmem,0)} KB 的片上 SRAM 可由 shared 使用，shared memory 和 L1 共用这块物理内存——shared 分得多，L1 就少，这是零和的。'))
 body.append(p('它解决的问题是“重复访问”：一块数据在 block 内要被用很多次，先从 global 搬到 shared，后面就在片上读，不用每次都跑显存。矩阵乘的分块、转置的 tile、卷积的 halo，都是这个套路。'))
 body.append(p('拿转置做例子。4096×4096 的 float 矩阵，朴素写法是每个线程读 in[y][x]，写 out[x][y]。读是连续的，写是列写：warp 内 32 个线程的写地址相隔 4096×4 = 16KB，每次写只用到 4B 的 sector，写端完全没合并。'))
 body.append(f'''<p style="{P}">把 32×32 的小块先读进 shared，再按转置后的顺序写出去，读和写就都变成连续的。同一张矩阵，朴素写法 <strong>{n(tr_naive.get("ms"),2)} ms / {n(tr_naive.get("gbps"),0)} GB/s</strong>，shared 版 <strong>{n(tr_shared.get("ms"),2)} ms / {n(tr_shared.get("gbps"),0)} GB/s</strong>，<strong>{n(tr_s1,1)} 倍</strong>。</p>''')
@@ -172,7 +184,7 @@ body.append(green('Shared memory 的价值是“把 global 的重复访问变成
 
 body.append(h2("04", "GPU Register File"))
 body.append(lead('寄存器是手里的碗：最快，但只有那么多。碗不够，编译器就把菜放回仓库——那叫 register spill。'))
-body.append(p('寄存器是每个线程私有的存储，访问延迟 1 个周期，是整条链上最快的一层。T4 每个 SM 有 64K 个 32-bit 寄存器，折合 256KB；每个线程最多用 255 个。寄存器用量直接决定一个 SM 能同时挂多少个 warp：用得多，能挂的 block 就少，occupancy 就低。'))
+body.append(p(f'寄存器是每个线程私有的存储，访问延迟 1 个周期，是整条链上最快的一层。{gname} 每个 SM 有 {gregs//1024} K 个 32-bit 寄存器，折合 {gregs*4//1024} KB；每个线程最多用 255 个。寄存器用量直接决定一个 SM 能同时挂多少个 warp：用得多，能挂的 block 就少，occupancy 就低。'))
 body.append(p('编译器很愿意把小的、索引固定的数组放进寄存器。但只要你写了一个大数组，或者用运行时才确定的索引去访问它，编译器就会把这个数组放到 local memory（下一节），因为寄存器没法动态索引。'))
 body.append(p('实验用两个 kernel：一个用 32 个累加器、256 次展开的 FMA，另一个用 256 个 float 的数组、运行时索引、禁止展开。两个 kernel 都让每个线程做 256 次乘加，差别只在“数组放哪”。'))
 rows = [
@@ -194,36 +206,39 @@ body.append(green('看到 local memory 的 stack frame，先别调指令，先�
 body.append(h2("06", "Constant Memory 和 Texture Memory"))
 body.append(lead('Constant 像公告栏：所有人看同一张纸时，广播最划算；texture 像贴了“只读”标签的货架，走只读缓存。'))
 body.append(p('Constant memory 是 64KB 的只读空间，所有线程共享。它最快的情况是“warp 内 32 个线程读同一个地址”——硬件一次广播给 32 个人，不产生额外事务。如果 32 个线程读 32 个不同地址，它就会串行化，反而慢。所以它适合放 kernel 参数、卷积核、查找表这类“大家读同一份”的数据。'))
-body.append(p('Texture memory 是另一条只读路径，原本为 2D/3D 图像设计，有空间局部性优化和边界处理。T4 这一代，texture cache 和 L1 已经统一，所以“用 texture 就一定快”的说法不成立；真正有用的是 2D 局部性和插值这些硬件功能。PyTorch/CUDA 里更常用的是 __ldg，显式走只读缓存。'))
-body.append(f'''<p style="{P}">实验一：constant 广播 vs global 广播。1M 个线程都读下标 0 的同一个值，constant 版 <strong>{n(constldg.get("const_ms"),3)} ms</strong>，global 版 <strong>{n(constldg.get("global_broadcast_ms"),3)} ms</strong>，<strong>{n(constldg.get("const_speedup"),1)} 倍</strong>。实验二：普通 copy vs __ldg copy，<strong>{n(constldg.get("copy_ms"),3)} ms vs {n(constldg.get("ldg_ms"),3)} ms</strong>，<strong>{n(constldg.get("ldg_speedup"),2)} 倍</strong>，基本一样。</p>''')
-body.append(green('Constant 的收益来自“广播”，不是“常量”两个字；texture/__ldg 的收益来自“只读 + 局部性”，不是“纹理”两个字。用错场景，两者都不会给你加速。'))
+body.append(p(f'Texture memory 是另一条只读路径，原本为 2D/3D 图像设计，有空间局部性优化和边界处理。{garch} 这一代，texture cache 和 L1 已经统一，所以“用 texture 就一定快”的说法不成立；真正有用的是 2D 局部性和插值这些硬件功能。PyTorch/CUDA 里更常用的是 __ldg，显式走只读缓存。'))
+body.append(f'''<p style="{P}">实验一：constant 广播 vs global 广播。1M 个线程都读下标 0 的同一个值，constant 版 <strong>{n(constldg.get("const_ms"),3)} ms</strong>，global 版 <strong>{n(constldg.get("global_broadcast_ms"),3)} ms</strong>，<strong>{n(constldg.get("const_speedup"),2)} 倍</strong>。实验二：普通 copy vs __ldg copy，<strong>{n(constldg.get("copy_ms"),3)} ms vs {n(constldg.get("ldg_ms"),3)} ms</strong>，<strong>{n(constldg.get("ldg_speedup"),2)} 倍</strong>。</p>''')
+body.append(f'''<p style="{P}">这个结果值得停一下：两项都是打平，不是实验失败。单地址广播时，global 读在 L1 里同样只抓一个 sector、同样把同一份数据给整个 warp；纯流式复制时，普通 load 和 __ldg 走的是同一条片上路径。所以别把“换成 constant / 加上 __ldg”当成优化手段。constant 真正值钱的地方是编译期已知、不占 L1 数据带宽、不占寄存器；__ldg 真正值钱的地方是只读语义允许绕过一部分一致性检查——这些收益要在带宽受限、缓存争用的真实 kernel 里才看得出来。</p>''')
+body.append(green('这次实测两项都是 1.00 倍上下：把 __constant__ 或 __ldg 当作“免费加速”是错的。它们改变的是数据路径和编译行为，不是让晶体管变快。先看瓶颈在哪，再决定用不用。'))
 
 body.append(h2("07", "L1 Cache 与 L2 Cache"))
 body.append(lead('L1 是办公桌抽屉，L2 是楼层仓库。先摸抽屉，再跑仓库，最后才去楼下大库房。'))
-body.append(p('T4 每个 SM 有 64KB 的 L1/shared 共用 SRAM，整个芯片有 4MB 的 L2。L1 命中大约 20–30 个周期，L2 大约 200 个周期，显存要几百个周期。L1 是每个 SM 私有的，L2 是所有 SM 共享的。'))
-body.append(p('测 cache 的办法是“扫工作集”：让一个 kernel 反复读一块数据，数据从 4KB 一路加到 128MB。工作集小于 L1，带宽会高得离谱；超过 L1 但小于 L2，掉到 L2 的水平；超过 L2，就只剩显存带宽。'))
+body.append(p(f'{gname} 每 SM 有 {n(gsmem,0)} KB 的 L1/shared 共用 SRAM，整个芯片有 {n(gl2,0)} MB 的 L2。L1 命中大约 20–30 个周期，L2 大约 200 个周期，显存要几百个周期。L1 是每个 SM 私有的，L2 是所有 SM 共享的。'))
+body.append(p('测 cache 的办法是“扫工作集”：固定 4096×256 个线程、每个线程读 32 次（每个点都是 128MB 的读流量），只改工作集大小，从 4KB 一路加到 128MB。线程数必须固定——否则 4KB 的小数组只能拉起 4 个 block，测到的是“启动了多少线程”，不是缓存带宽。这是很多人扫工作集扫出反直觉曲线的原因。'))
 rows = []
 for kb in [4, 32, 128, 512, 2048, 8192, 32768, 131072]:
     x = cache.get(kb, {})
     rows.append([f"{kb} KB", n(x.get("gbps"), 1)])
 body.append(table(["工作集", "读带宽（GB/s）"], rows))
 body.append(img(f"{FIG}/fig04_cache_latency.png", "图 2｜左：读带宽随工作集变化；右：随机与顺序指针追逐的延迟", "图 2｜左：读带宽随工作集变化；右：随机与顺序指针追逐的延迟"))
-body.append(f'''<p style="{P}">32KB 时 <strong>{n(l1.get("gbps"),1)} GB/s</strong>，512KB 时 <strong>{n(l2.get("gbps"),1)} GB/s</strong>，128MB 时 <strong>{n(dram.get("gbps"),1)} GB/s</strong>。L1 到 DRAM 差了 <strong>{n(cache_ratio,1)} 倍</strong>。T4 的 L2 只有 4MB，工作集一过 4MB，曲线就明显往下掉——这就是为什么大模型的 KV Cache、大矩阵的分块，都要算"这块数据放不放得进 L2"。</p>''')
+_cache_verdict = (f'快了 <strong>{n(cache_ratio,1)} 倍</strong>' if cache_ratio >= 1.1
+                  else f'只差 <strong>{n(cache_ratio,2)} 倍</strong>，基本同一量级')
+body.append(f'''<p style="{P}">32KB 时 <strong>{n(l1.get("gbps"),1)} GB/s</strong>，512KB 时 <strong>{n(l2.get("gbps"),1)} GB/s</strong>，128MB 时 <strong>{n(dram.get("gbps"),1)} GB/s</strong>。32KB 比 128MB {_cache_verdict}。{gname} 的 L2 有 {n(gl2,0)} MB，工作集越过这条线之后，能明显看到曲线往下走——这就是为什么大模型的 KV Cache、大矩阵的分块，都要算"这块数据放不放得进 L2"。</p>''')
 body.append(green('优化 cache 的顺序是“先让数据在 L1 复用，再让 block 之间在 L2 复用，最后才谈 DRAM 带宽”。顺序反了，调什么参数都事倍功半。'))
 
 body.append(h2("08", "GPU 内存访问层次"))
 body.append(lead('五层内存不是五个抽屉，是一条有代价的楼梯：越往下越大、越慢、越便宜。'))
-body.append(p('把前面几节的数字收拢成一张表，GPU 的内存层次就清楚了。注意两件事：第一，shared 和 L1 在 T4 上是同一块物理 SRAM，此消彼长；第二，local memory 不在表的最上层，它在最下层，只是“每线程私有”而已。'))
+body.append(p(f'把前面几节的数字收拢成一张表，GPU 的内存层次就清楚了。注意两件事：第一，shared 和 L1 在 {gname} 上是同一块物理 SRAM，此消彼长；第二，local memory 不在表的最上层，它在最下层，只是“每线程私有”而已。'))
 rows = [
-    ["寄存器", "每线程私有", "256 KB/SM", "1 cycle", "最高", "编译器"],
-    ["Shared / L1", "每 block / 每 SM", "64 KB/SM", "20–30 cycle", "很高", "程序员 + 硬件"],
-    ["L2", "全芯片共享", "4 MB", "~200 cycle", "高", "硬件"],
-    ["Global / DRAM", "全设备", "16 GB", "300–500 cycle", "320 GB/s", "程序员"],
+    ["寄存器", "每线程私有", f'{gregs*4//1024} KB/SM', "1 cycle", "最高", "编译器"],
+    ["Shared / L1", "每 block / 每 SM", f'{n(gsmem,0)} KB/SM', "20–30 cycle", "很高", "程序员 + 硬件"],
+    ["L2", "全芯片共享", f'{n(gl2,0)} MB', "~200 cycle", "高", "硬件"],
+    ["Global / DRAM", "全设备", f'{gmem} GB', "300–500 cycle", f'{gpeak} GB/s', "程序员"],
     ["Local", "每线程私有", "显存里", "走 L1/L2/DRAM", "低", "编译器"],
-    ["Constant", "全设备只读", "64 KB/SM", "广播时 1 cycle", "很高", "程序员"],
+    ["Constant", "全设备只读", "64 KB 总量", "广播时 1 cycle", "很高", "程序员"],
     ["Texture", "全设备只读", "走 L1", "~L1", "高", "程序员"],
 ]
-body.append(table(["层次", "作用域", "T4 容量", "延迟", "带宽", "谁管理"], rows))
+body.append(table(["层次", "作用域", f'{gname} 容量', "延迟", "带宽", "谁管理"], rows))
 body.append(p('怎么用这张表？按“访问频率 × 复用距离”放数据：每个线程反复用的私有标量，放寄存器；一个 block 内反复用的 tile，放 shared；跨 block 反复用的权重块，争取留在 L2；只读一遍的流式数据，直接走 global，别折腾。'))
 body.append(green('内存层次不是“越多越好”，是“把数据放在刚好够用的那一层”。放高了浪费容量，放低了浪费带宽。'))
 
@@ -250,7 +265,7 @@ for key in [("4MB (fits L2)", "random"), ("4MB (fits L2)", "sequential"), ("64MB
     x = lat.get(key, {})
     rows.append([key[0], key[1], n(x.get("ns_per_load"), 1)])
 body.append(table(["工作集", "访问方式", "每次依赖访问（ns）"], rows))
-body.append(f'''<p style="{P}">4MB 的随机追逐 <strong>{n(lat_r4.get("ns_per_load"),1)} ns</strong>，因为 4MB 刚好是 T4 的 L2，命中 L2；64MB 的随机追逐 <strong>{n(lat_r64.get("ns_per_load"),1)} ns</strong>，掉到显存；同样 64MB，顺序追逐 <strong>{n(lat_s64.get("ns_per_load"),1)} ns</strong>，快了 <strong>{n(lat_ratio,1)} 倍</strong>。顺序访问被合并和 cache 掩盖了大部分延迟，随机访问把延迟赤裸裸地暴露出来。</p>''')
+body.append(f'''<p style="{P}">4MB 的随机追逐 <strong>{n(lat_r4.get("ns_per_load"),1)} ns</strong>，4MB 落在 {gname} 的 {n(gl2,0)} MB L2 里；64MB 的随机追逐 <strong>{n(lat_r64.get("ns_per_load"),1)} ns</strong>，掉到显存；同样 64MB，顺序追逐 <strong>{n(lat_s64.get("ns_per_load"),1)} ns</strong>，快了 <strong>{n(lat_ratio,1)} 倍</strong>。注意顺序版用的是完全相同的 kernel，只把 next 数组从随机排列换成 i+1 的链式地址——指令一模一样，变的只有地址序列。顺序访问让一个 warp 的线程走相邻地址，被合并和 cache 掩盖了大部分延迟；随机访问把延迟赤裸裸地暴露出来。</p>''')
 body.append(green('带宽决定“大批量流式”的上限，延迟决定“依赖链/小批量”的上限。先看你的访问是哪种，再决定是加 occupancy、改合并，还是换算法。'))
 
 body.append(h2("12", "工程实验：比较不同内存访问方式的 GPU 计算性能"))
@@ -268,20 +283,20 @@ body.append(green('工程实验的价值不在“最后快了多少倍”，在�
 
 body.append(h2("13", "实验交付：GPU 内存层次架构图及内存访问性能测试报告"))
 body.append(lead('一张图、一张表、一条复现命令。数字能复算，结论有边界。'))
-body.append(img(f"{FIG}/fig04_hierarchy.png", "图 4｜Tesla T4 的 GPU 内存层次", "图 4｜Tesla T4 的 GPU 内存层次"))
-body.append(p('先看架构图。左边是五层存储，右边是一个 SM 的内部：寄存器和 shared/L1 都在 SM 里，L2 在芯片里，global 在芯片外。T4 上 shared 和 L1 共用 64KB SRAM，所以“shared 用多了，L1 就少了”不是比喻，是物理事实。'))
+body.append(img(f"{FIG}/fig04_hierarchy.png", f"图 4｜{gname} 的 GPU 内存层次", f"图 4｜{gname} 的 GPU 内存层次"))
+body.append(p(f'先看架构图。左边是五层存储，右边是一个 SM 的内部：寄存器和 shared/L1 都在 SM 里，L2 在芯片里，global 在芯片外。{gname} 上 shared 和 L1 共用片上 SRAM，所以“shared 用多了，L1 就少了”不是比喻，是物理事实。'))
 rows = [
     ["合并访问", "stride 1 → 32", f'{n(coal1.get("effective_gbps"),0)} → {n(coal32.get("effective_gbps"),0)} GB/s', "地址连续，sector 不浪费"],
     ["Shared 复用", "naive → shared", f'{n(tr_naive.get("ms"),1)} → {n(tr_shared.get("ms"),1)} ms', "把列写变成连续写"],
     ["Bank padding", "shared → padded", f'{n(tr_shared.get("ms"),1)} → {n(tr_pad.get("ms"),1)} ms', "32 个 bank 铺满"],
     ["寄存器 vs Local", "reg → local", f'{n(reglocal.get("reg_ms"),2)} → {n(reglocal.get("local_ms"),2)} ms', "动态索引把数组赶到显存"],
-    ["Constant 广播", "global → const", f'{n(constldg.get("const_speedup"),1)}×', "32 个线程读同一地址"],
+    ["Constant 广播", "global → const", f'{n(constldg.get("const_speedup"),2)}×', "实测打平：L1 同样广播"],
     ["L1 vs DRAM", "32KB → 128MB", f'{n(l1.get("gbps"),0)} → {n(dram.get("gbps"),0)} GB/s', "工作集超过 L2"],
 ]
 body.append(table(["实验", "对比", "结果", "原因"], rows))
 body.append(f'''<p style="{P}">复现只要三步，代码在仓库 <code>07_memory/</code>：</p>''')
 body.append(f'''<p style="{CODE}">git clone https://github.com/qhc0609/gpu-arch-lab.git<br>cd gpu-arch-lab/07_memory<br>python run_experiments.py</p>''')
-body.append(p('报告里也要写清楚“测不出来”的部分：这是 Kaggle 的单张 T4，SM 和显存与别人共享，同一配置单次抖动可能到 1.2–1.8 倍，所以正文报的是 10–20 次里的最快值；不同架构的 L2 大小、shared/L1 划分、bank 宽度都不一样，绝对数字不能直接搬到 A100/H100 上，但“合并 > shared 复用 > bank padding > 指令”这个顺序是通用的。'))
+body.append(p(f'报告里也要写清楚“测不出来”的部分：本次是魔搭 DSW 的独占 {gname} 实例，不是 Kaggle 那种多人共享卡，但 GPU 频率仍会随温度和功耗波动，同一配置单次抖动可能到 1.2–1.8 倍，所以正文报的是 10–20 次里的最快值；不同架构的 L2 大小、shared/L1 划分、bank 宽度都不一样，绝对数字不能直接搬到别的卡上，但“合并 > shared 复用 > bank padding > 指令”这个顺序是通用的。'))
 body.append(p('最后留一张处方。下次遇到一个 GPU 算子慢，按这张表从上往下问，基本能定位到该动哪一层：'))
 rows = [
     ["warp 内地址不连续", "Global / 合并访问", "改线程映射、SoA、tile", "2–32×"],
@@ -292,9 +307,9 @@ rows = [
     ["工作集超过 L2", "L2 / DRAM", "分块、提高复用、减少流量", "1.5–3×"],
 ]
 body.append(table(["症状", "该动哪一层", "方法", "预期收益"], rows))
-body.append(green('GPU 内存体系不是背出来的，是量出来的。先看地址怎么走，再看数据放哪层，最后才看指令。顺序对了，一张 T4 也能把该拿的性能拿到手。'))
+body.append(green(f'GPU 内存体系不是背出来的，是量出来的。先看地址怎么走，再看数据放哪层，最后才看指令。顺序对了，一张 {gname} 也能把该拿的性能拿到手。'))
 
-body.append(f'''<p style="margin:30px 0 0; padding:16px 18px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; font-size:13.5px; line-height:1.85; color:#475569">实验代码、原始 CSV 与完整报告：<br><a href="https://github.com/qhc0609/gpu-arch-lab/tree/main/07_memory" style="color:#2563eb; text-decoration:none">github.com/qhc0609/gpu-arch-lab · 07_memory</a><br>平台：Kaggle Notebook · Tesla T4 · 16GB · 40 SM · L2 4MB · CUDA {dev["cuda"]} · PyTorch {dev["torch"]}</p>''')
+body.append(f'''<p style="margin:30px 0 0; padding:16px 18px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; font-size:13.5px; line-height:1.85; color:#475569">实验代码、原始 CSV 与完整报告：<br><a href="https://github.com/qhc0609/gpu-arch-lab/tree/main/07_memory" style="color:#2563eb; text-decoration:none">github.com/qhc0609/gpu-arch-lab · 07_memory</a><br>平台：魔搭 DSW · {gname} · {gmem} GB · {gsms} SM · L2 {n(gl2,0)} MB · CUDA {dev["cuda"]} · PyTorch {dev["torch"]}</p>''')
 
 body.append('''</section>
 
