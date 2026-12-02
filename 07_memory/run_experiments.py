@@ -389,19 +389,19 @@ def make_figs(res):
 
     boxes = [
         (0.4, 4.55, 2.0, 0.95, "Registers",
-         f'{dev.get("regs_per_sm", 65536) // 1024} KB/SM · ~1 cycle', "#dbeafe"),
+         f'{dev.get("regs_per_sm", 65536) // 1024} KB/SM · ~1 cyc', "#dbeafe"),
         (0.4, 3.15, 2.0, 0.95, "Shared / L1",
-         f'{dev.get("shared_per_sm_kb", 64):.0f} KB/SM · ~20-30 cycles', "#dcfce7"),
+         f'{dev.get("shared_per_sm_kb", 64):.0f} KB/SM · ~20 cyc', "#dcfce7"),
         (0.4, 1.75, 2.0, 0.95, "L2 cache",
-         f'{dev.get("l2_mb", 4):.0f} MB · ~200 cycles', "#fef3c7"),
+         f'{dev.get("l2_mb", 4):.0f} MB · ~200 cyc', "#fef3c7"),
         (0.4, 0.35, 2.0, 0.95, "Global / DRAM",
-         f'{dev.get("global_mem_gb", 16):.0f} GB · {peak} GB/s · ~300-500 cycles', "#fee2e2"),
+         f'{dev.get("global_mem_gb", 16):.0f} GB · {peak} GB/s', "#fee2e2"),
     ]
     for x, y, w, h, title, sub, color in boxes:
         ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.08",
                                     linewidth=1.2, edgecolor="#334155", facecolor=color))
         ax.text(x + w / 2, y + h * 0.62, title, ha="center", va="center", fontsize=12, fontweight="bold")
-        ax.text(x + w / 2, y + h * 0.26, sub, ha="center", va="center", fontsize=8.5, color="#334155")
+        ax.text(x + w / 2, y + h * 0.26, sub, ha="center", va="center", fontsize=7.8, color="#334155")
 
     for y0, y1 in [(4.55, 4.10), (3.15, 2.70), (1.75, 1.30)]:
         ax.add_patch(FancyArrowPatch((1.4, y0), (1.4, y1), arrowstyle="<->", mutation_scale=12,

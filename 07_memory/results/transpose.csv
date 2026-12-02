@@ -1,0 +1,4 @@
+variant,ms,gbps,correct
+naive,0.7023,191.1,True
+shared,0.3805,352.7,True
+shared+pad,0.3182,421.8,True

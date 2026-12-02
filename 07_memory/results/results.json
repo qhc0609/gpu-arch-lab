@@ -1,0 +1,255 @@
+{
+  "device": {
+    "name": "NVIDIA A10",
+    "peak_gbps": 600,
+    "sms": 72,
+    "cc": "8.6",
+    "global_mem_gb": 22.3,
+    "shared_per_block_kb": 48.0,
+    "shared_per_sm_kb": 100.0,
+    "regs_per_sm": 65536,
+    "max_threads_per_sm": 1536,
+    "l2_mb": 6.0,
+    "clock_mhz": 1695,
+    "torch": "2.13.0+cu130",
+    "cuda": "13.0"
+  },
+  "ptxas": {
+    "transpose_pad_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 12
+    },
+    "transpose_shared_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 12
+    },
+    "transpose_naive_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 8
+    },
+    "chase_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 22
+    },
+    "const_global_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 8
+    },
+    "const_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 8
+    },
+    "local_kernel": {
+      "stack_frame_bytes": 1024,
+      "spill_stores": 0,
+      "registers": 16
+    },
+    "reg_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 72
+    },
+    "bank_pad_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 29
+    },
+    "bank_conflict_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 29
+    },
+    "ldg_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 8
+    },
+    "read_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 37
+    },
+    "copy_kernel": {
+      "stack_frame_bytes": 0,
+      "spill_stores": 0,
+      "registers": 18
+    }
+  },
+  "coalesce": [
+    {
+      "stride": 1,
+      "ms": 0.5443,
+      "median_ms": 0.5516,
+      "effective_gbps": 493.2,
+      "read_amplification": 1
+    },
+    {
+      "stride": 2,
+      "ms": 0.8145,
+      "median_ms": 0.8209,
+      "effective_gbps": 329.6,
+      "read_amplification": 2
+    },
+    {
+      "stride": 4,
+      "ms": 1.2868,
+      "median_ms": 1.2952,
+      "effective_gbps": 208.6,
+      "read_amplification": 4
+    },
+    {
+      "stride": 8,
+      "ms": 2.3641,
+      "median_ms": 2.3663,
+      "effective_gbps": 113.5,
+      "read_amplification": 8
+    },
+    {
+      "stride": 16,
+      "ms": 2.594,
+      "median_ms": 2.5985,
+      "effective_gbps": 103.5,
+      "read_amplification": 16
+    },
+    {
+      "stride": 32,
+      "ms": 2.9145,
+      "median_ms": 2.9234,
+      "effective_gbps": 92.1,
+      "read_amplification": 32
+    }
+  ],
+  "cache": [
+    {
+      "bytes": 4096,
+      "kb": 4,
+      "iters": 32,
+      "ms": 0.0303,
+      "gbps": 4424.4
+    },
+    {
+      "bytes": 32768,
+      "kb": 32,
+      "iters": 32,
+      "ms": 0.0301,
+      "gbps": 4462.0
+    },
+    {
+      "bytes": 131072,
+      "kb": 128,
+      "iters": 32,
+      "ms": 0.0303,
+      "gbps": 4424.4
+    },
+    {
+      "bytes": 524288,
+      "kb": 512,
+      "iters": 32,
+      "ms": 0.0302,
+      "gbps": 4438.4
+    },
+    {
+      "bytes": 2097152,
+      "kb": 2048,
+      "iters": 32,
+      "ms": 0.0301,
+      "gbps": 4452.6
+    },
+    {
+      "bytes": 8388608,
+      "kb": 8192,
+      "iters": 32,
+      "ms": 0.0312,
+      "gbps": 4301.9
+    },
+    {
+      "bytes": 33554432,
+      "kb": 32768,
+      "iters": 32,
+      "ms": 0.0725,
+      "gbps": 1851.8
+    },
+    {
+      "bytes": 134217728,
+      "kb": 131072,
+      "iters": 32,
+      "ms": 0.2734,
+      "gbps": 491.0
+    }
+  ],
+  "latency": [
+    {
+      "working_set": "4MB (fits L2)",
+      "mode": "random",
+      "ms": 36.9507,
+      "ns_per_load": 184.75
+    },
+    {
+      "working_set": "4MB (fits L2)",
+      "mode": "sequential",
+      "ms": 8.0117,
+      "ns_per_load": 40.06
+    },
+    {
+      "working_set": "64MB (DRAM)",
+      "mode": "random",
+      "ms": 92.6004,
+      "ns_per_load": 463.0
+    },
+    {
+      "working_set": "64MB (DRAM)",
+      "mode": "sequential",
+      "ms": 8.0108,
+      "ns_per_load": 40.05
+    }
+  ],
+  "bank": {
+    "iters": 200000,
+    "conflict_ms": 30.2209,
+    "padded_ms": 1.896,
+    "speedup": 15.94,
+    "conflict_ns_per_iter": 151.104,
+    "padded_ns_per_iter": 9.48
+  },
+  "reg_local": {
+    "threads": 262144,
+    "loads_per_thread": 256,
+    "reg_ms": 0.1079,
+    "local_ms": 1.2614,
+    "slowdown": 11.69
+  },
+  "const_ldg": {
+    "copy_ms": 0.544,
+    "ldg_ms": 0.5433,
+    "ldg_speedup": 1.0,
+    "const_ms": 0.014,
+    "global_broadcast_ms": 0.014,
+    "const_speedup": 1.0
+  },
+  "transpose": [
+    {
+      "variant": "naive",
+      "ms": 0.7023,
+      "gbps": 191.1,
+      "correct": true
+    },
+    {
+      "variant": "shared",
+      "ms": 0.3805,
+      "gbps": 352.7,
+      "correct": true
+    },
+    {
+      "variant": "shared+pad",
+      "ms": 0.3182,
+      "gbps": 421.8,
+      "correct": true
+    }
+  ]
+}

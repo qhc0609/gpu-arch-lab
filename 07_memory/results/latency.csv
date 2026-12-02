@@ -1,0 +1,5 @@
+working_set,mode,ms,ns_per_load
+4MB (fits L2),random,36.9507,184.75
+4MB (fits L2),sequential,8.0117,40.06
+64MB (DRAM),random,92.6004,463.0
+64MB (DRAM),sequential,8.0108,40.05
