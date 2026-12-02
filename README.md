@@ -56,7 +56,7 @@ make occupancy
 # 5. SIMT 映射：threadIdx / blockIdx / warp / lane 的关系（纯 CPU）
 make simt
 
-# 6. GPU 内存体系（需要 GPU；Kaggle T4 即可）
+# 6. GPU 内存体系（需要 GPU；实测平台为魔搭 A10，任意 NVIDIA GPU 均可）
 make memory
 make article04
 ```
