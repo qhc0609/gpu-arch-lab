@@ -3,7 +3,7 @@ NVCC      ?= nvcc
 NVDISASM  ?= nvdisasm
 PYTHON    ?= python3
 
-.PHONY: help check regs sass mma occupancy simt memory article04 clean
+.PHONY: help check regs sass mma occupancy simt memory article04 kernel article05 clean
 
 help:
 	@echo "make check      - 检查 nvcc / ptxas / nvdisasm 是否就绪"
@@ -13,6 +13,8 @@ help:
 	@echo "make simt       - 观察 threadIdx/blockIdx/warp/lane 映射（纯 CPU）"
 	@echo "make memory     - 跑第 04 篇 GPU 内存体系实验（需要 GPU）"
 	@echo "make article04  - 从 results.json 生成第 04 篇公众号 HTML"
+	@echo "make kernel     - 跑第 05 篇 Kernel 执行机制实验（需要 GPU）"
+	@echo "make article05  - 由 results.json 重绘第 05 篇配图并生成公众号 HTML"
 	@echo "make clean      - 清理产物"
 
 check:
@@ -53,6 +55,14 @@ memory:
 # 从 results.json 生成公众号 HTML（纯 CPU）
 article04:
 	@$(PYTHON) 07_memory/build_article.py
+
+# 第 05 篇：Kernel 执行机制（需要一张 NVIDIA GPU）
+kernel:
+	@cd 08_kernel_exec && $(PYTHON) run_experiments.py
+
+# 由 results.json 重绘配图并生成公众号 HTML（纯 CPU）
+article05:
+	@cd 08_kernel_exec && $(PYTHON) build_figures.py && $(PYTHON) build_article.py
 
 clean:
 	@rm -f /tmp/mma.cubin

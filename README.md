@@ -28,6 +28,7 @@
 05_sim/          可选：GPGPU-Sim 周期级仿真
 06_simt/         SIMT 执行模型：warp_map.cu（有卡）/ warp_map.py（无卡）
 07_memory/       GPU 内存体系：合并访问、shared、bank conflict、L1/L2、local memory
+08_kernel_exec/  Kernel 执行机制：launch、Grid/Block、Warp 调度、完成通知、流同步、全流程时序
 ```
 
 ## 文章
@@ -35,6 +36,7 @@
 - 第一篇《GPU 内部硬件架构与计算单元组成》→ `article.html` + `gpu-arch-diagram.*`
 - 第二篇《GPU SIMT 并行执行模型》→ `article-02-simt.html` + `simt-diagram.*`
 - 第四篇《显存不是一块硬盘：GPU 的五层内存，各自管什么》→ `article-04-memory.html` + `07_memory/figs/*`
+- 第五篇《GPU 计算执行机制：GPU 如何完成一次 Kernel 执行》→ `08_kernel_exec/article-05-kernel-exec.html` + `08_kernel_exec/figs/*`
 
 ## 快速开始
 
@@ -59,6 +61,10 @@ make simt
 # 6. GPU 内存体系（需要 GPU；实测平台为魔搭 A10，任意 NVIDIA GPU 均可）
 make memory
 make article04
+
+# 7. Kernel 执行机制（需要 GPU；实测平台为魔搭 A10）
+make kernel
+make article05   # 无 GPU 也可由 results.json 重绘配图 + 生成 HTML
 ```
 
 云上取证部分见 `04_cloud_probe/probe.sh`，建议选最便宜的 T4 实例，
