@@ -22,7 +22,7 @@ CLK = D.get("clock_mhz", 1695)
 TORCH = D.get("torch", "2.13.0+cu130")
 CUDA = D.get("cuda", "13.0")
 
-BASE = "https://cdn.jsdelivr.net/gh/qhc0609/gpu-arch-lab@main/08_kernel_exec/figs/"
+BASE = "https://raw.githubusercontent.com/qhc0609/gpu-arch-lab/main/08_kernel_exec/figs/"
 
 # ---------------------------------------------------------------- style atoms
 P = 'margin:16px 0;'
@@ -191,6 +191,8 @@ B.append(p('<strong style="' + KW + '">方法</strong>　我们在一次 Vector 
            'Event 记录的是设备端流中的时点，因此把 CPU 与 GPU 两条时间线对齐后，可以看到真实的重叠关系。'))
 B.append(fig('fig05_timeline.png',
              f'图 1　一次 Vector Add 的完整时序（{NAME}，实测）'))
+B.append(fig('fig05_launch_transfer.png',
+             '图 2　左：Kernel Launch 的提交与执行开销；右：主机与设备间传输带宽'))
 B.append(p('<strong style="' + KW + '">分析</strong>　以 '
            f'{TC.get("bytes_per_buffer", 67108864)/1024**2:.0f} MB × 3 个缓冲为例：'
            f'H2D {TC.get("h2d_ms",0):.3f} ms，kernel {TC.get("kernel_ms",0):.3f} ms，'
@@ -263,6 +265,8 @@ B.append(p('<strong style="' + KW + '">分析</strong>　'
            '分布是均匀的，说明硬件调度器按轮询方式把 Block 依次铺到各 SM。'))
 B.append(conclusion('Block 是任务分发的最小单位。写 kernel 时真正需要关心的不是"总共多少线程"，'
                     '而是"Block 数是否达到 SM 数、每个 Block 能否被 SM 容纳"。'))
+B.append(fig('fig05_grid_sm.png',
+             '图 3　左：Grid/Block 配置对耗时的影响；右：Block 在 SM 上的分布'))
 
 # 07
 B.append(h2(7, 'SM 如何调度 Warp'))
@@ -358,6 +362,8 @@ B.append(p('<strong style="' + KW + '">分析</strong>　三条流的总时长 '
            '但并发的前提是资源够用：三个 kernel 各占一批 SM，若单 kernel 已占满所有 SM，并发就不会带来收益。'))
 B.append(conclusion('流决定执行顺序。同一流保序、不同流可并发；'
                     '把没有依赖关系的工作放进不同流，是提升 GPU 利用率的直接手段。'))
+B.append(fig('fig05_warp_order.png',
+             '图 4　左：同 SM 内 Warp 启动时间差；中：Warp 分支代价；右：单流与多流的执行时间'))
 
 # 12
 B.append(h2(12, '工程实验：Vector Add 全流程追踪'))
