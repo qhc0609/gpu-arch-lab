@@ -22,7 +22,7 @@ CLK = D.get("clock_mhz", 1695)
 TORCH = D.get("torch", "2.13.0+cu130")
 CUDA = D.get("cuda", "13.0")
 
-BASE = "https://raw.githubusercontent.com/qhc0609/gpu-arch-lab/main/08_kernel_exec/figs/"
+BASE = "https://gcore.jsdelivr.net/gh/qhc0609/gpu-arch-lab@main/08_kernel_exec/figs/"
 
 # ---------------------------------------------------------------- style atoms
 P = 'margin:16px 0;'
